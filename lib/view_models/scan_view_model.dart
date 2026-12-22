@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ble_device_scanner/logic/device_filter.dart';
 import 'package:ble_device_scanner/models/scanned_device.dart';
 import 'package:ble_device_scanner/services/ble_service.dart';
 import 'package:ble_device_scanner/services/permission_service.dart';
@@ -14,9 +15,14 @@ class ScanViewModel extends ChangeNotifier {
 
   BlePermission? permission;
 
+  Timer? _scanTimer;
+  Timer? _refreshTimer;
+  DateTime? _stoppedAt;
+
   bool bluetoohOff = false;
   bool isScanning = false;
   bool _busy = false;
+  bool _disposed = false;
 
   int minRssi = -80;
 
@@ -34,28 +40,95 @@ class ScanViewModel extends ChangeNotifier {
     try {
       permission = await _permissions.request();
 
-      if (permission == BlePermission.granted) {
-        bluetoohOff = !await _ble.isBluetoothOn();
+      if (_disposed) return;
 
-        if (!bluetoohOff) {
-          devices.clear();
-          await _sub?.cancel();
-          _sub = _ble.results.listen(_onDevice);
-          await _ble.startScan();
-          isScanning = true;
-        }
+      if (permission != BlePermission.granted) {
+        notifyListeners();
+        return;
       }
+
+      bluetoohOff = !await _ble.isBluetoothOn();
+      if (_disposed) return;
+
+      if (bluetoohOff) {
+        notifyListeners();
+        return;
+      }
+
+      devices.clear();
+      _stoppedAt = null;
+
+      await _sub?.cancel();
+      _sub = null;
+
+      if (_disposed) return;
+
+      _sub = _ble.results.listen(
+        _onDevice,
+        onError: (error) {
+          debugPrint('BLE STREAM ERROR: $error');
+        },
+      );
+
+      await _ble.startScan();
+      // Screen may have been disposed while BLE scanning was starting.
+      if (_disposed) {
+        await stopScan();
+        return;
+      }
+      isScanning = true;
+      notifyListeners();
+
+      // Automatically stop scanning after 15 seconds
+      _scanTimer?.cancel();
+      _scanTimer = Timer(const Duration(seconds: 15), stopScan);
+
+      // Refresh the UI every second to update the visible devices list
+      _refreshTimer?.cancel();
+      _refreshTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        notifyListeners();
+      });
     } catch (e) {
       debugPrint('SCAN ERROR: $e');
+      if (!_disposed) {
+        isScanning = false;
+        notifyListeners();
+      }
+
+      await _sub?.cancel();
+      _sub = null;
+
+      try {
+        await _ble.stopScan();
+      } catch (stopError) {
+        debugPrint('SCAN CLEANUP ERROR: $stopError');
+      }
     }
-    notifyListeners();
   }
 
   Future<void> stopScan() async {
-    await _sub?.cancel();
-    await _ble.stopScan();
-    isScanning = false;
-    notifyListeners();
+    _scanTimer?.cancel();
+    _scanTimer = null;
+
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+
+    _stoppedAt = DateTime.now();
+
+    try {
+      await _sub?.cancel();
+      _sub = null;
+
+      await _ble.stopScan();
+    } catch (e) {
+      debugPrint('STOP SCAN ERROR: $e');
+    } finally {
+      isScanning = false;
+
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> openSettings() => openAppSettings();
@@ -66,21 +139,30 @@ class ScanViewModel extends ChangeNotifier {
   }
 
   void _onDevice(ScannedDevice device) {
-    if (device.rssi < minRssi) {
-      devices.remove(device.id);
-      notifyListeners();
-      return;
-    }
-    debugPrint('${device.name} ${device.id} ${device.rssi}');
-
     devices[device.id] = device;
-    notifyListeners();
+  }
+
+  List<ScannedDevice> get visibleDeviceList {
+    return visibleDevices(
+      devices.values,
+      minRssi: minRssi,
+      now: _stoppedAt ?? DateTime.now(),
+    );
   }
 
   @override
   void dispose() {
+    _disposed = true;
+
+    _scanTimer?.cancel();
+    _scanTimer = null;
+
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+
     _sub?.cancel();
-    _ble.stopScan();
+    _sub = null;
+    
     super.dispose();
   }
 }

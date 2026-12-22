@@ -9,6 +9,7 @@ class BleManager {
       name: d.name ?? 'Unknown',
       rssi: d.rssi ?? -100,
       lastSeen: DateTime.now(),
+      services: d.services,
     ),
   );
 

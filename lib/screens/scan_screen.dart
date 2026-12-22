@@ -43,18 +43,24 @@ class ScanScreen extends StatelessWidget {
           const SizedBox(height: 16),
 
           Expanded(
-            child: vm.devices.isEmpty
-                ? Center(child: Text('Found: ${vm.devices.length}'))
-                : ListView(
-                    children: vm.devices.values.map((device) {
+            
+            child: 
+            // vm.devices.isEmpty
+            //     ? Center(child: Text('Found: ${vm.devices.length}'))
+                // :
+                 ListView.builder(
+                    itemCount: vm.visibleDeviceList.length,
+                    itemBuilder: (context, index) {
+                      // final list = vm.visibleDeviceList;
+                      final device = vm.visibleDeviceList[index];
                       return ListTile(
                         title: Text(device.name),
                         subtitle: Text(device.id),
                         trailing: Text('${device.rssi} dBm'),
                       );
-                    }).toList(),
+                    }),
                   ),
-          ),
+          
         ],
       ),
     );
