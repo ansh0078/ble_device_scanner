@@ -2,24 +2,25 @@ import 'package:ble_device_scanner/core/ble_constants.dart';
 import 'package:ble_device_scanner/models/scanned_device.dart';
 
 List<ScannedDevice> visibleDevices(
-  Iterable<ScannedDevice> all, {
-    required int minRssi,
-    required DateTime now,
-  }
-) {
-  final list = all.where((d) {
+  Iterable<ScannedDevice> devices, {
+  required int minRssi,
+  required DateTime now,
+}) {
+  final result = devices.where((d) {
+    final hasServices = d.services.any(
+      (services) => services.toLowerCase() == serviceUuid.toLowerCase(),
+    );
 
-    final hasRequiredServices = d.services.any((service) => service.toLowerCase() == serviceUuid.toLowerCase(),);
-
+    final isFresh =
+        !now.isBefore(d.lastSeen) &&
+        now.difference(d.lastSeen) <= const Duration(seconds: 10);
 
     final hasStrongSignal = d.rssi >= minRssi;
 
-    final seenRecently = now.difference(d.lastSeen).inSeconds < 10 && !now.isBefore(d.lastSeen);
-
-    return hasRequiredServices && hasStrongSignal && seenRecently;
+    return hasServices && hasStrongSignal && isFresh;
   }).toList();
 
-  list.sort((a, b) => b.rssi.compareTo(a.rssi));
+  result.sort((a, b) => b.rssi.compareTo(a.rssi));
 
-  return list;
+  return result;
 }

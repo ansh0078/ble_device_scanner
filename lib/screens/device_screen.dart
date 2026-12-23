@@ -24,15 +24,15 @@ class DeviceScreen extends StatelessWidget {
             ),
             const SizedBox(height: 24),
 
+            if (vm.state == LinkState.connecting)
+              const CircularProgressIndicator(),
+
             if (vm.state == LinkState.disconnected ||
                 vm.state == LinkState.failed)
               FilledButton(
                 onPressed: vm.isBusy ? null : vm.connect,
                 child: const Text('Connect'),
               ),
-
-            if (vm.state == LinkState.connecting)
-              const CircularProgressIndicator(),
 
             if (vm.state == LinkState.discovering ||
                 vm.state == LinkState.ready)

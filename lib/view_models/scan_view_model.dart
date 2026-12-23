@@ -145,12 +145,17 @@ class ScanViewModel extends ChangeNotifier {
   Future<void> openSettings() => openAppSettings();
 
   void setMinRssi(double value) {
+    if (_disposed) return;
+    
     minRssi = value.round();
     notifyListeners();
   }
 
   void _onDevice(ScannedDevice device) {
+    if (_disposed) return;
+
     devices[device.id] = device;
+    notifyListeners();
   }
 
   List<ScannedDevice> get visibleDeviceList {

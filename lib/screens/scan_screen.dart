@@ -22,6 +22,7 @@ class ScanScreen extends StatelessWidget {
           Slider(
             min: -100,
             max: -40,
+            divisions: 60,
             value: vm.minRssi.toDouble(),
             onChanged: vm.setMinRssi,
           ),

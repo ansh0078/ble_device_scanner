@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ble_device_scanner/core/ble_constants.dart';
 import 'package:ble_device_scanner/services/ble_service.dart';
 import 'package:flutter/material.dart';
 
@@ -7,7 +8,6 @@ enum LinkState { connecting, discovering, ready, disconnected, failed }
 
 class DeviceViewModel extends ChangeNotifier {
   final BleManager _ble = BleManager();
-
   final String deviceId;
 
   DeviceViewModel({required this.deviceId});
@@ -15,6 +15,7 @@ class DeviceViewModel extends ChangeNotifier {
   LinkState state = LinkState.disconnected;
 
   StreamSubscription? _connectionSub;
+  List<int> receivedData = [];
 
   // Setters
   bool _busy = false;
@@ -22,43 +23,73 @@ class DeviceViewModel extends ChangeNotifier {
 
   // Getters
   bool get isBusy => _busy;
-  bool get isConnected => state == LinkState.ready;
-  bool get isDisconnected => state == LinkState.disconnected;
+  bool get isConnected =>
+      state == LinkState.discovering || state == LinkState.ready;
 
   Future<void> connect() async {
-    if (_busy) return;
+    if (_busy || _disposed) return;
+
     _busy = true;
     _setState(LinkState.connecting);
 
-    await _connectionSub?.cancel();
-    _connectionSub = _ble.connectionState(deviceId).listen((isConnected) {
-      if (_disposed) return;
-
-      if (!isConnected && !_busy) {
-        _setState(LinkState.disconnected);
-      }
-    });
-
     try {
+      await _connectionSub?.cancel();
+
+      _connectionSub = _ble
+          .connectionState(deviceId)
+          .listen(
+            (connected) {
+              if (_disposed || _busy) return;
+
+              if (!connected) {
+                debugPrint('Device disconnected unexpectedly');
+                _setState(LinkState.disconnected);
+              }
+            },
+            onError: (error) {
+              debugPrint('CONNECTION STREAM ERROR: $error');
+              if (!_disposed && !_busy) {
+                _setState(LinkState.disconnected);
+              }
+            },
+          );
+
       await _ble.connect(deviceId);
+
       if (_disposed) {
         await _ble.disconnect(deviceId);
         return;
       }
 
       _setState(LinkState.discovering);
-    } catch (e) {
-      debugPrint("Connection failed");
+
+      final services = await _ble.discoverService(deviceId);
+      final serviceExists = services.any(
+        (service) => service.uuid.toLowerCase() == serviceUuid.toLowerCase(),
+      );
+
+      if (!serviceExists) {
+        throw Exception('Required BLE service not found');
+      }
+
+      _setState(LinkState.ready);
+    } catch (e, stackTrace) {
+      debugPrint('BLE ERROR: $e');
+      debugPrint('STACK TRACE: $stackTrace');
 
       try {
         await _ble.disconnect(deviceId);
       } catch (disconnectError) {
-        debugPrint('Disconnect cleanup failed: $disconnectError');
+        debugPrint('CLEANUP DISCONNECT ERROR: $disconnectError');
       }
 
       _setState(LinkState.failed);
     } finally {
       _busy = false;
+
+      if (!_disposed) {
+        notifyListeners();
+      }
     }
   }
 
@@ -74,6 +105,10 @@ class DeviceViewModel extends ChangeNotifier {
       debugPrint('Disconnect failed: $e');
     } finally {
       _busy = false;
+
+      if (!_disposed) {
+        notifyListeners();
+      }
     }
   }
 
