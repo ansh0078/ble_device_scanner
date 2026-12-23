@@ -26,6 +26,9 @@ class ScanViewModel extends ChangeNotifier {
 
   int minRssi = -80;
 
+  // getters
+  bool get isBusy => _busy;
+
   Future<void> toggleScan() async {
     if (_busy) return;
     _busy = true;
@@ -33,14 +36,19 @@ class ScanViewModel extends ChangeNotifier {
       isScanning ? await stopScan() : await startScan();
     } finally {
       _busy = false;
+      if (!_disposed) notifyListeners();
     }
   }
 
   Future<void> startScan() async {
     try {
+      debugPrint('STEP 1: permission');
+
       permission = await _permissions.request();
 
       if (_disposed) return;
+
+      debugPrint('STEP 2: result $permission');
 
       if (permission != BlePermission.granted) {
         notifyListeners();
@@ -48,6 +56,8 @@ class ScanViewModel extends ChangeNotifier {
       }
 
       bluetoohOff = !await _ble.isBluetoothOn();
+      debugPrint('STEP 3: bluetooth off = $bluetoohOff');
+
       if (_disposed) return;
 
       if (bluetoohOff) {
@@ -76,6 +86,7 @@ class ScanViewModel extends ChangeNotifier {
         await stopScan();
         return;
       }
+      debugPrint('STEP 4: scan started');
       isScanning = true;
       notifyListeners();
 
@@ -162,7 +173,7 @@ class ScanViewModel extends ChangeNotifier {
 
     _sub?.cancel();
     _sub = null;
-    
+
     super.dispose();
   }
 }
