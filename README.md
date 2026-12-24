@@ -4,6 +4,12 @@
 
 A Flutter app that finds a nearby Bluetooth Low Energy (BLE) device, connects to it and shows the data it sends. One phone runs this app (**central**). A second phone runs nRF Connect and acts as the BLE device (**peripheral**).
 
+## Screen Recording
+
+<video width="100%" controls>
+  <source src="./recording.mp4" type="video/mp4">
+</video>
+
 **Features**
 
 - Bluetooth permission handling
