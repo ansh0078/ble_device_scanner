@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:ble_device_scanner/core/ble_constants.dart';
 import 'package:ble_device_scanner/services/ble_service.dart';
@@ -14,8 +15,9 @@ class DeviceViewModel extends ChangeNotifier {
 
   LinkState state = LinkState.disconnected;
 
-  StreamSubscription? _connectionSub;
-  List<int> receivedData = [];
+  StreamSubscription<Uint8List>? _valueSub;
+  StreamSubscription<bool>? _connectionSub;
+  final List<String> receivedData = [];
 
   // Setters
   bool _busy = false;
@@ -26,33 +28,33 @@ class DeviceViewModel extends ChangeNotifier {
   bool get isConnected =>
       state == LinkState.discovering || state == LinkState.ready;
 
+  void _addValue(List<int> bytes) {
+    if (_disposed) return;
+
+    final hex = bytes
+        .map((b) => b.toRadixString(16).padLeft(2, "0").toUpperCase())
+        .join(' ');
+    receivedData.insert(0, hex);
+    notifyListeners();
+  }
+
   Future<void> connect() async {
     if (_busy || _disposed) return;
 
     _busy = true;
+    receivedData.clear();
     _setState(LinkState.connecting);
 
     try {
+      await _stopValues();
       await _connectionSub?.cancel();
 
-      _connectionSub = _ble
-          .connectionState(deviceId)
-          .listen(
-            (connected) {
-              if (_disposed || _busy) return;
-
-              if (!connected) {
-                debugPrint('Device disconnected unexpectedly');
-                _setState(LinkState.disconnected);
-              }
-            },
-            onError: (error) {
-              debugPrint('CONNECTION STREAM ERROR: $error');
-              if (!_disposed && !_busy) {
-                _setState(LinkState.disconnected);
-              }
-            },
-          );
+      _connectionSub = _ble.connectionState(deviceId).listen((connected) {
+        if (!connected && isConnected) {
+          _stopValues();
+          _setState(LinkState.disconnected);
+        }
+      });
 
       await _ble.connect(deviceId);
 
@@ -64,32 +66,42 @@ class DeviceViewModel extends ChangeNotifier {
       _setState(LinkState.discovering);
 
       final services = await _ble.discoverService(deviceId);
-      final serviceExists = services.any(
-        (service) => service.uuid.toLowerCase() == serviceUuid.toLowerCase(),
+
+      final found = services.any(
+        (s) =>
+            s.uuid.toLowerCase() == serviceUuid &&
+            s.characteristics.any(
+              (c) => c.uuid.toLowerCase() == characteristicUuid,
+            ),
       );
+      if (!found) throw Exception("Service or characteristic not found");
 
-      if (!serviceExists) {
-        throw Exception('Required BLE service not found');
-      }
+      _addValue(await _ble.readCharacteristic(deviceId));
+      if (_disposed || state != LinkState.discovering) return;
 
-      _setState(LinkState.ready);
+      _valueSub = _ble.value(deviceId).listen(_addValue);
+      await _ble.subscribeToNotifications(deviceId);
+      if (state == LinkState.discovering) _setState(LinkState.ready);
+
+
     } catch (e, stackTrace) {
       debugPrint('BLE ERROR: $e');
+      await _stopValues();
       debugPrint('STACK TRACE: $stackTrace');
+
+      if (state == LinkState.disconnected) return; // dropped in midway
 
       try {
         await _ble.disconnect(deviceId);
-      } catch (disconnectError) {
-        debugPrint('CLEANUP DISCONNECT ERROR: $disconnectError');
+      } catch (_) {
+        _setState(LinkState.failed);
       }
 
       _setState(LinkState.failed);
     } finally {
       _busy = false;
 
-      if (!_disposed) {
-        notifyListeners();
-      }
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -112,6 +124,11 @@ class DeviceViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> _stopValues() async {
+    await _valueSub?.cancel();
+    _valueSub = null;
+  }
+
   void _setState(LinkState value) {
     if (_disposed) return;
     state = value;
@@ -122,6 +139,7 @@ class DeviceViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _connectionSub?.cancel();
+    _ble.unsubscribeFromNotifications(deviceId);
     _ble.disconnect(deviceId);
     super.dispose();
   }

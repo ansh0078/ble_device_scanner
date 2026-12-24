@@ -31,7 +31,9 @@ class DeviceScreen extends StatelessWidget {
                 vm.state == LinkState.failed)
               FilledButton(
                 onPressed: vm.isBusy ? null : vm.connect,
-                child: const Text('Connect'),
+                child: Text(
+                  'Status: ${vm.isConnected ? 'CONNECTED' : vm.state.name.toUpperCase()}',
+                ),
               ),
 
             if (vm.state == LinkState.discovering ||
@@ -40,6 +42,13 @@ class DeviceScreen extends StatelessWidget {
                 onPressed: vm.isBusy ? null : vm.disconnect,
                 child: const Text('Disconnect'),
               ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: vm.receivedData.length,
+                itemBuilder: (_, i) =>
+                    ListTile(title: Text(vm.receivedData[i])),
+              ),
+            ),
           ],
         ),
       ),

@@ -11,9 +11,7 @@ List<ScannedDevice> visibleDevices(
       (services) => services.toLowerCase() == serviceUuid.toLowerCase(),
     );
 
-    final isFresh =
-        !now.isBefore(d.lastSeen) &&
-        now.difference(d.lastSeen) <= const Duration(seconds: 10);
+    final isFresh = now.difference(d.lastSeen) < const Duration(seconds: 10);
 
     final hasStrongSignal = d.rssi >= minRssi;
 

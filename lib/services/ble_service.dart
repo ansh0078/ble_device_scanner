@@ -27,8 +27,8 @@ class BleManager {
 
   Future<void> stopScan() => UniversalBle.stopScan();
 
-  Future<void> connect(String devicceId) async {
-    await UniversalBle.connect(devicceId, timeout: const Duration(seconds: 10));
+  Future<void> connect(String deviceId) async {
+    await UniversalBle.connect(deviceId, timeout: const Duration(seconds: 10));
   }
 
   Future<void> disconnect(String deviceId) async {
@@ -44,22 +44,28 @@ class BleManager {
   }
 
   Future<List<int>> readCharacteristic(String deviceId) async {
-    return await UniversalBle.read(deviceId, serviceUuid, characteristicUuid);
-  }
-
-  Future<void> subscribeToNotifications(String deviceId) async {
-    await UniversalBle.setNotifiable(
+    final value = await UniversalBle.read(
       deviceId,
       serviceUuid,
       characteristicUuid,
-      BleInputProperty.notification,
     );
+
+    return value.toList();
   }
 
-  Stream<Uint8List> Function(
-    String deviceId,
-    String characteristicId, {
-    String? serviceId,
-  })
-  get characteristicValueStream => UniversalBle.characteristicValueStream;
+  Future<void> subscribeToNotifications(String deviceId) async {
+    await UniversalBle.subscribeNotifications(
+    deviceId, serviceUuid, characteristicUuid);
+  }
+
+  Stream<Uint8List> value(String deviceId) =>
+      UniversalBle.characteristicValueStream(
+        deviceId,
+        characteristicUuid,
+        serviceId: serviceUuid,
+      );
+
+  Future<void> unsubscribeFromNotifications(String deviceId) async {
+    await UniversalBle.unsubscribe(deviceId, serviceUuid, characteristicUuid);
+  }
 }
