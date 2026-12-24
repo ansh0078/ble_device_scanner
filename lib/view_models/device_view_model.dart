@@ -82,8 +82,6 @@ class DeviceViewModel extends ChangeNotifier {
       _valueSub = _ble.value(deviceId).listen(_addValue);
       await _ble.subscribeToNotifications(deviceId);
       if (state == LinkState.discovering) _setState(LinkState.ready);
-
-
     } catch (e, stackTrace) {
       debugPrint('BLE ERROR: $e');
       await _stopValues();
@@ -138,9 +136,24 @@ class DeviceViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _connectionSub?.cancel();
-    _ble.unsubscribeFromNotifications(deviceId);
-    _ble.disconnect(deviceId);
+    unawaited(_cleanUp());
     super.dispose();
+  }
+
+  Future<void> _cleanUp() async {
+    await _connectionSub?.cancel();
+    await _stopValues();
+
+    try {
+      await _ble.unsubscribeFromNotifications(deviceId);
+    } catch (e) {
+      debugPrint('Unsubscribe skipped: $e'); // already disconnected
+    }
+
+    try {
+      await _ble.disconnect(deviceId);
+    } catch (e) {
+      debugPrint('Disconnect skipped: $e');
+    }
   }
 }
